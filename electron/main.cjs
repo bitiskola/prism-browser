@@ -17,10 +17,17 @@ const { ClipboardTyping } = require('./clipboard-typing.cjs');
 const { handleDisplayMediaSelection } = require('./screenshare.cjs');
 const { getSystemCursorInfo } = require('./cursor-theme.cjs');
 const { resetCaptureCursorOverlay, runSharedResize } = require('./cast-sync.cjs');
+const { resolveWorkdir, applyWorkdirPaths } = require('./workdir.cjs');
 
 app.setName('Prism Browser');
 if (process.platform === 'linux') app.setDesktopName('prism-browser.desktop');
-if (process.env.PRISM_PROFILE) app.setPath('userData', path.resolve(process.env.PRISM_PROFILE));
+try {
+  const workdir = resolveWorkdir();
+  if (workdir.path) applyWorkdirPaths(app, workdir.path);
+} catch (error) {
+  console.error(error?.message || error);
+  app.exit(1);
+}
 if (!app.requestSingleInstanceLock()) app.exit(0);
 app.enableSandbox();
 const profile = app.getPath('userData');
@@ -1208,7 +1215,7 @@ async function action(name, payload = {}) {
     case 'network-clear': monitor.clear(); break;
     case 'network-pause': monitor.setPaused(payload.paused); break;
     case 'network-export': {
-      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Export captured traffic', defaultPath: `prism-network-${Date.now()}.har`, filters: [{ name: 'HTTP Archive', extensions: ['har'] }] });
+      const { canceled, filePath } = await dialog.showSaveDialog(win, { title: 'Export captured traffic', defaultPath: path.join(profile, `prism-network-${Date.now()}.har`), filters: [{ name: 'HTTP Archive', extensions: ['har'] }] });
       if (!canceled && filePath) { await fs.promises.writeFile(filePath, JSON.stringify(monitor.exportHAR(), null, 2), { mode: 0o600 }); toast('Network capture exported.'); }
       return { ok: !canceled };
     }
